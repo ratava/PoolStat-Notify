@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>PoolStat Notifications</title>
+        <link rel="stylesheet" href="common/css/psnotify.css" />
+    </head>
+    <body>
+        <div class="container">
+            <img src="common/images/poolstat-logo.png" alt="PoolStat Logo" class="logo" style="width: 100%" />
+            <div id="permissionMessage"></div>
+            <div class="status">
+                <div id="statusMessage1"></div>
+                <div id="statusMessage2"></div>
+            </div>
+            <h1><div id="notifyMessage1"></div></h1>
+            <h2>Mobile Number Configuration</h2>
+            <label for="notifyNumber">International Mobile Number:</label>
+            <input type="tel" id="notifyNumber" name="notifyNumber" oninput="validateNotifyNumber()" />
+            <div class="validation-message" id="validationMessage"></div>
+            <div class="hint">Please enter your mobile number in international format (e.g., +614XXXXXXXX)</div>
+            <button class="save-button" id="saveButton" onclick="saveNotifyNumber()" disabled>Save Mobile Number</button>
+            <button class="save-button" type="button" onclick="requestNotificationPermission()">Enable Notifications</button>
+        </div>
+
+        <script src="common/js/mqtt.min.js"></script>
+        <script src="common/js/psnotify.js"></script>
+
+        <!-- Notifications + notifyMessage1 watcher -->
+        <script>
+            function validateNotifyNumber() {
+                const input = document.getElementById("notifyNumber");
+                const saveButton = document.getElementById("saveButton");
+                const validationMessage = document.getElementById("validationMessage");
+                const value = input.value.trim();
+
+                // Check if value starts with + and has at least 10 digits
+                const regex = /^\+\d{9,}$/;
+                const isValid = regex.test(value);
+
+                if (value === "") {
+                    // Empty input
+                    input.className = "";
+                    validationMessage.textContent = "";
+                    validationMessage.className = "validation-message";
+                    saveButton.disabled = true;
+                } else if (isValid) {
+                    // Valid input
+                    input.className = "valid";
+                    validationMessage.textContent = "✓ Valid international number format";
+                    validationMessage.className = "validation-message success";
+                    saveButton.disabled = false;
+                } else {
+                    // Invalid input
+                    input.className = "invalid";
+                    if (!value.startsWith("+")) {
+                        validationMessage.textContent = "✗ Number must start with +";
+                    } else {
+                        const digitCount = value.substring(1).replace(/\D/g, "").length;
+                        validationMessage.textContent = `✗ Need at least 10 digits (currently ${digitCount})`;
+                    }
+                    validationMessage.className = "validation-message error";
+                    saveButton.disabled = true;
+                }
+            }
+
+            function setPermissionMessage(type, text) {
+                var el = document.getElementById("permissionMessage");
+                if (!el) {
+                    return;
+                }
+
+                el.className = "";
+                if (type === "success") {
+                    el.classList.add("success");
+                } else if (type === "error") {
+                    el.classList.add("error");
+                }
+                el.textContent = text;
+            }
+
+            function requestNotificationPermission() {
+                if (!("Notification" in window)) {
+                    setPermissionMessage("error", "This browser does not support notifications.");
+                    return;
+                }
+
+                if (Notification.permission === "granted") {
+                    setPermissionMessage("success", "Notifications are already enabled for this page.");
+                    return;
+                }
+
+                if (Notification.permission === "denied") {
+                    setPermissionMessage("error", "Notifications have been blocked for this page in your browser settings.");
+                    return;
+                }
+
+                Notification.requestPermission().then(function (permission) {
+                    if (permission === "granted") {
+                        setPermissionMessage("success", "Notifications have been enabled.");
+                    } else if (permission === "denied") {
+                        setPermissionMessage("error", "Notifications were denied. You can change this in your browser settings.");
+                    } else {
+                        setPermissionMessage("error", "Notification permission request was dismissed.");
+                    }
+                });
+            }
+
+            function showNotifyMessageNotification(text) {
+                if (!text) {
+                    return;
+                }
+
+                if (!("Notification" in window)) {
+                    return;
+                }
+
+                if (Notification.permission !== "granted") {
+                    return;
+                }
+
+                try {
+                    new Notification("Notification", {
+                        body: text,
+                    });
+                } catch (e) {
+                    // Firefox or the OS got grumpy. Ignore.
+                }
+            }
+
+            document.addEventListener("DOMContentLoaded", function () {
+                // Validate input on page load in case there's a saved value
+                validateNotifyNumber();
+
+                var notifyElem = document.getElementById("notifyMessage1");
+                if (!notifyElem) {
+                    return;
+                }
+
+                var lastText = notifyElem.textContent.trim();
+
+                var observer = new MutationObserver(function () {
+                    var newText = notifyElem.textContent.trim();
+                    if (newText && newText !== lastText) {
+                        lastText = newText;
+                        showNotifyMessageNotification(newText);
+                    }
+                });
+
+                observer.observe(notifyElem, {
+                    childList: true,
+                    characterData: true,
+                    subtree: true,
+                });
+            });
+        </script>
+    </body>
+</html>
